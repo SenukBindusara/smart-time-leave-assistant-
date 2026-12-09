@@ -7,7 +7,8 @@ import {
     boolean,
     timestamp,
     date,
-    
+    primaryKey,
+    jsonb,
     
 } from "drizzle-orm/pg-core";
 
@@ -58,3 +59,26 @@ export const ROLES  = [
 ] as const;
 
 export type Roles = (typeof ROLES)[number];
+
+export const userRoles = pgTable(
+    'user_roles',
+    {
+        userId: uuid('user_id').notNull().references(()=> users.id, {onDelete: 'cascade'}),
+        role: text('role').$type<Roles>().notNull(),
+    },
+    (t) =>[primaryKey({columns:[t.userId, t.role]})]
+);
+
+
+//  History 
+
+export const auditLogs = pgTable('audit_logs', {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorId: uuid('actor_id').references(()=> users.id),
+    action : text('action').notNull(), 
+    entity: text('entity').notNull(),
+    entityId: uuid('entity_id'),
+    oldValue: jsonb('old_value'),
+    newValue: jsonb('new_value'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+});
