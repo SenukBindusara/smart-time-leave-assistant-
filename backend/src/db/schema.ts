@@ -39,7 +39,7 @@ export const users = pgTable('users',{
 
     //HR can switch a user off without deleting their history.
     active: boolean('active').notNull().default(true),
-    departmentId: uuid('department_id').references(()=> workShedules.id),
+    departmentId: uuid('department_id').references(()=> departments.id),
 
     // A user's manager is another user (self reference)
     managerId: uuid('manager_id'),

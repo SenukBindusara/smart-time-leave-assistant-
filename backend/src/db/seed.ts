@@ -1,6 +1,9 @@
-import * as s from './schema.js';
-import {Pool} from 'pg';
+// Fills the database with demo data so you and QA can log in and test.
+// Run with:  npm run db:seed
+import 'dotenv/config';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import * as s from './schema.js';
 
 const pool = new Pool({connectionString: process.env.DATABASE_URL});
 const db = drizzle(pool, {schema : s});
@@ -34,5 +37,27 @@ async function main(){
 
         await db.insert(s.userRoles).values(roles.map((role) => ({userId: u.id, role})));
         return u;
-    }
+    };
+
+
+    const manager = await make ('manager', 'Maya Manager', ['employee', 'manager']);
+    const employee = await make ('employee', 'Eric Employee', ['employee'], manager.id);
+    await make ('employee2', 'Ella Employee', ['employee'], manager.id);
+    const pm = await make ('pm', 'Priya PM ', ['employee','project_manager'], manager.id);
+    await make ('hr', 'Hari hr', ['employee','hr']);
+    await make ('lead', 'Lena Leadership', ['employee','leadership']);
+    await make ('it', 'Ivan IT ', ['employee', 'it_admin']);
+
+    await db.insert(s.users).values({email: `former@${domain}`, name:'Fred Former', active: false });
+
+    // FETURE 4
+    // FETURE 5
+
+    console.log('Seed Done. Sign in with Microsoft as e.g.${employee.email}');
+    console.log('Project Manager for later features:', pm.email);
 }
+
+main().catch((e)=>{
+    console.error(e);
+    process.exit(1);
+}).finally(()=>{pool.end()});
