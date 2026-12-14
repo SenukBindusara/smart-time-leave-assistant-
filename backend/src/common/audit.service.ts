@@ -1,10 +1,10 @@
 import { Global, Inject, Injectable, Module } from '@nestjs/common';
-import { DB, type DataBase } from '../db/db.module.js';
+import { DB, type Database } from '../db/db.module.js';
 import { auditLogs } from '../db/schema.js';
 
 @Injectable()
 export class AuditService {
-  constructor(@Inject(DB) private readonly db: DataBase) {}
+  constructor(@Inject(DB) private readonly db: Database) {}
 
   // Append-only: we only ever insert into audit_logs, never update or delete.
   async log(entry: {
