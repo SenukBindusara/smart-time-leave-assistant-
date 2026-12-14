@@ -18,8 +18,9 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     },
   });
 
-  if (res.status === 401 && path !== '/auth/microsoft') {
+  if (res.status === 401 && !path.startsWith('/auth/')) {
     // Token missing or expired: go back to the login page
+    // (not for the sign-in calls themselves: there we show the error)
     localStorage.removeItem('token');
     window.location.href = '/login';
   }

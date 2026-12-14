@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, getToken } from './api';
-import { msalReady, signInWithMicrosoft } from './masi';
 
 export interface User {
   id: string;
@@ -12,8 +11,8 @@ export interface User {
 interface AuthState {
   user: User | null;
   loading: boolean;
-  error: string;
-  login: () => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (credential: string) => Promise<void>;
   logout: () => void;
   hasRole: (role: string) => boolean;
 }
@@ -24,37 +23,30 @@ const AuthContext = createContext<AuthState>(null!);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
-  // When the app opens:
-  // 1. If Microsoft just sent the user back, swap Microsoft's ID token for our token.
-  // 2. Otherwise, if we already have our token, ask the server who we are.
+  // When the app opens: if we already have a token, ask the server who we are.
   useEffect(() => {
-    async function start() {
-      try {
-        const result = await msalReady;
-        if (result) {
-          const res = await api.post<{ token: string; user: User }>('/auth/microsoft', {
-            idToken: result.idToken,
-          });
-          localStorage.setItem('token', res.token);
-          setUser(res.user);
-        } else if (getToken()) {
-          setUser(await api<User>('/me'));
-        }
-      } catch (e) {
-        localStorage.removeItem('token');
-        setError((e as Error).message); // shown on the login page (TIME-5 to TIME-8)
-      } finally {
-        setLoading(false);
-      }
+    if (!getToken()) {
+      setLoading(false);
+      return;
     }
-    start();
+    api<User>('/me')
+      .then(setUser)
+      .catch(() => localStorage.removeItem('token'))
+      .finally(() => setLoading(false));
   }, []);
 
-  async function login() {
-    setError('');
-    await signInWithMicrosoft(); // leaves our page; Microsoft sends the user back
+  async function login(email: string, password: string) {
+    const res = await api.post<{ token: string; user: User }>('/auth/login', { email, password });
+    localStorage.setItem('token', res.token);
+    setUser(res.user);
+  }
+
+  // Send Google's token to OUR server, which answers with OUR token
+  async function loginWithGoogle(credential: string) {
+    const res = await api.post<{ token: string; user: User }>('/auth/google', { credential });
+    localStorage.setItem('token', res.token);
+    setUser(res.user);
   }
 
   function logout() {
@@ -65,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const hasRole = (role: string) => !!user?.roles.includes(role);
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, logout, hasRole }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithGoogle, logout, hasRole }}>
       {children}
     </AuthContext.Provider>
   );
