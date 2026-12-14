@@ -15,6 +15,13 @@
       "when": 1796944533129,
       "tag": "0001_rainy_excalibur",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797216942935,
+      "tag": "0002_robust_midnight",
+      "breakpoints": true
     }
   ]
 }
