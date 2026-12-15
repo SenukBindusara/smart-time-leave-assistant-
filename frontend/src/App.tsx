@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-r
 import { AuthProvider, useAuth } from './auth';
 import LoadingScreen from './components/LoadingScreen';
 import DashboardPage from './pages/DashboardPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 
 // Left menu. Each item lists the roles that may see it.
 // Every new feature adds one line here.
@@ -53,6 +55,8 @@ export default function App() {
         <Routes>
           {/* Pages anyone can open (no login needed) */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           {/* Pages that need a login: they appear inside the Layout */}
           <Route

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { useAuth } from '../auth';
 import LoadingScreen from '../components/LoadingScreen';
@@ -118,7 +118,7 @@ export default function LoginPage() {
             <label>
               <span className="password-label">
                 Password
-                <button type="button" className="forgot-link">Forgot password?</button>
+                <Link to="/forgot-password" className="forgot-link">Forgot password?</Link>
               </span>
               <span className="password-field">
                 <input
