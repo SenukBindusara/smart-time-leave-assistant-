@@ -2,26 +2,34 @@ import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { useAuth } from '../auth';
+import LoadingScreen from '../components/LoadingScreen';
 
 // From frontend/.env. If it is empty, the Google button is simply hidden.
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 export default function LoginPage() {
-  const { user, login, loginWithGoogle } = useAuth();
+  const { user, loading, login, loginWithGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
 
   if (user) return <Navigate to="/dashboard" replace />;
+  if (loading || signingIn) {
+    return <LoadingScreen message={loading ? 'Checking your session...' : 'Signing you in...'} />;
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault(); // stop the browser from reloading the page
     setError('');
+    setSigningIn(true);
     try {
       await login(email, password);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setSigningIn(false);
     }
   }
 
@@ -29,17 +37,20 @@ export default function LoginPage() {
   async function onGoogle(credential?: string) {
     setError('');
     if (!credential) return setError('Google sign-in failed, try again');
+    setSigningIn(true);
     try {
       await loginWithGoogle(credential);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setSigningIn(false);
     }
   }
 
   return (
     <div className="login-page">
       <aside className="login-story">
-        <div className="brand">surge</div>
+        <img className="brand" src="/surge-logo.png" alt="Surge" />
         <div className="story-ring" aria-hidden="true" />
 
         <div className="story-content">
