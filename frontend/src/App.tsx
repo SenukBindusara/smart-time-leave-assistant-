@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth';
+import LoadingScreen from './components/LoadingScreen';
 import DashboardPage from './pages/DashboardPage';
 import LoginPage from './pages/LoginPage';
 
@@ -39,7 +40,7 @@ function Layout() {
 // Sends you to /login if you are not signed in, or away if you lack the role
 function RequireAuth({ children, role }: { children: ReactNode; role?: string }) {
   const { user, loading, hasRole } = useAuth();
-  if (loading) return <p className="content">Loading…</p>;
+  if (loading) return <LoadingScreen message="Checking your session..." />;
   if (!user) return <Navigate to="/login" replace />;
   if (role && !hasRole(role)) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
