@@ -12,6 +12,7 @@ const db = drizzle(pool, { schema: s });
 async function main() {
   // Start clean (child tables first, because of foreign keys).
   // Each new feature adds its own tables to the TOP of this list.
+  await db.delete(s.passwordResetTokens); // Feature 2
   await db.delete(s.auditLogs);
   await db.delete(s.userRoles);
   await db.delete(s.users);
