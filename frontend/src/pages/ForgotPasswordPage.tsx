@@ -27,16 +27,29 @@ export default function ForgotPasswordPage() {
   if (submitting) return <LoadingScreen message="Sending your reset link..." />;
 
   return (
-    <main className="password-page">
-      <section className="login-card">
-        <Link className="password-brand" to="/login" aria-label="Back to sign in">
+    <main className="password-page forgot-password-page">
+      <header className="forgot-password-header">
+        <Link className="forgot-password-logo" to="/login" aria-label="Surge home">
           <img src="/surge-logo.png" alt="Surge" />
+          <span>TIME &amp; LEAVE</span>
         </Link>
-        <div className="login-heading">
-          <h2>Forgot password?</h2>
-          <p>Enter your work email and we’ll send you a link to reset your password.</p>
+        <Link className="forgot-password-back" to="/login">Back to sign in</Link>
+      </header>
+
+      <section className="forgot-password-card">
+        <div className="forgot-password-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <rect x="5" y="10" width="14" height="10" rx="2" stroke="currentColor" strokeWidth="1.8" />
+            <path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          </svg>
         </div>
-        <form className="login-form" onSubmit={onSubmit}>
+
+        <div className="forgot-password-heading">
+          <h1>Forgot your password?</h1>
+          <p>Enter your work email and we’ll send you a link to set a new one. The link works for 30 minutes.</p>
+        </div>
+
+        <form className="forgot-password-form" onSubmit={onSubmit}>
           <label>
             Work email
             <input
@@ -48,11 +61,14 @@ export default function ForgotPasswordPage() {
               required
             />
           </label>
-          {error && <p className="error login-error" role="alert">{error}</p>}
+          {error && <p className="error forgot-password-error" role="alert">{error}</p>}
           {message && <p className="reset-message" role="status">{message}</p>}
-          <button type="submit" className="signin-button">Send reset link</button>
+          <button type="submit" className="signin-button forgot-password-submit">Send reset link</button>
         </form>
-        <p className="password-back"><Link to="/login">Back to sign in</Link></p>
+
+        <p className="forgot-password-help">
+          Signing in with Microsoft? Your password is managed by your company. <span>Contact IT</span>
+        </p>
       </section>
     </main>
   );
