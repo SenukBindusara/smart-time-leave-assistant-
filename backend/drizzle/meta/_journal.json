@@ -29,6 +29,20 @@
       "when": 1797295119523,
       "tag": "0003_silly_firelord",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797394432893,
+      "tag": "0004_public_stark_industries",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797397288950,
+      "tag": "0005_loud_killer_shrike",
+      "breakpoints": true
     }
   ]
 }

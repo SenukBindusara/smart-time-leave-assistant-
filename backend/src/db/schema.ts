@@ -75,6 +75,52 @@ export const passwordResetTokens = pgTable('password_reset_tokens', {
   expiresAt: timestamp('expires_at').notNull(),
   usedAt: timestamp('used_at'),
 });
+
+export const projects = pgTable('projects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  ownerId: uuid('owner_id').references(() => users.id),
+  active: boolean('active').notNull().default(true),
+});
+
+// ---------- Time ----------
+
+export const timesheets = pgTable(
+  'timesheets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    weekStart: date('week_start', { mode: 'string' }).notNull(), // always a Monday
+    // draft -> submitted -> approved | returned
+    status: text('status').notNull().default('draft'),
+    approvedBy: uuid('approved_by').references(() => users.id),
+    managerComment: text('manager_comment'),
+    submittedAt: timestamp('submitted_at'),
+  },
+  (t) => [unique().on(t.userId, t.weekStart)], // one timesheet per user per week
+);
+
+export const timeEntries = pgTable('time_entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  timesheetId: uuid('timesheet_id')
+    .notNull()
+    .references(() => timesheets.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').references(() => projects.id), // null for leave
+  workDate: date('work_date', { mode: 'string' }).notNull(),
+  hours: numeric('hours', { precision: 4, scale: 2, mode: 'number' }).notNull(),
+  // calendar | github | manual | leave
+  source: text('source').notNull().default('manual'),
+  // suggested -> confirmed
+  status: text('status').notNull().default('confirmed'),
+  // high | medium | low (only for suggestions)
+  confidence: text('confidence'),
+  note: text('note'),
+  leaveRequestId: uuid('leave_request_id'),
+});
+
 // ---------- History ----------
 
 export const auditLogs = pgTable('audit_logs', {
