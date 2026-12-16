@@ -6,10 +6,14 @@ import DashboardPage from './pages/DashboardPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import SettingsPage from './pages/SettingsPage';
 
 // Left menu. Each item lists the roles that may see it.
 // Every new feature adds one line here.
-const MENU = [{ to: '/dashboard', label: 'Dashboard', roles: ['employee'] }];
+const MENU = [
+  { to: '/dashboard', label: 'Dashboard', roles: ['employee'] },
+  { to: '/settings', label: 'Settings', roles: ['employee'] }, // Feature 3
+];
 
 // The frame around every page: top bar + left menu + the page itself (<Outlet />)
 function Layout() {
@@ -67,6 +71,14 @@ export default function App() {
             }
           >
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route
+              path="/settings"
+              element={
+                <RequireAuth role="employee">
+                  <SettingsPage />
+                </RequireAuth>
+              }
+            />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

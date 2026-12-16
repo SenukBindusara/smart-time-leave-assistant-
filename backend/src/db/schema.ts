@@ -39,6 +39,7 @@ export const users = pgTable('users', {
   managerId: uuid('manager_id'),
   workScheduleId: uuid('work_schedule_id').references(() => workSchedules.id),
   employmentType: text('employment_type').notNull().default('full-time'),
+  phone: text('phone'),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 

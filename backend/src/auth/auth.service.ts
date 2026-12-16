@@ -94,6 +94,7 @@ export class AuthService {
         name: users.name,
         managerId: users.managerId,
         employmentType: users.employmentType,
+        phone: users.phone,
         hoursPerDay: workSchedules.hoursPerDay,
         workingDays: workSchedules.workingDays,
       })
