@@ -7,35 +7,49 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import SettingsPage from './pages/SettingsPage';
+import MyWeekPage from './pages/MyWeekPage';
 
-// Left menu. Each item lists the roles that may see it.
-// Every new feature adds one line here.
-const MENU = [
-  { to: '/dashboard', label: 'Dashboard', roles: ['employee'] },
-  { to: '/settings', label: 'Settings', roles: ['employee'] }, // Feature 3
-];
-
-// The frame around every page: top bar + left menu + the page itself (<Outlet />)
 function Layout() {
   const { user, logout, hasRole } = useAuth();
   return (
     <div className="layout">
-      <header className="topbar">
-        <strong>Time &amp; Leave Assistant</strong>
-        <span>
-          {user?.name} ({user?.roles.join(', ')})
-          <button className="link" onClick={logout}>
-            Sign out
-          </button>
-        </span>
-      </header>
-      <nav className="sidebar">
-        {MENU.filter((m) => m.roles.some(hasRole)).map((m) => (
-          <NavLink key={m.to} to={m.to}>
-            {m.label}
-          </NavLink>
-        ))}
-      </nav>
+      <aside className="sidebar">
+        <NavLink className="sidebar-brand" to="/dashboard" aria-label="Surge home">
+          <img src="/surge-logo.png" alt="Surge" />
+          <span>TIME &amp; LEAVE</span>
+        </NavLink>
+        <span className="sidebar-section-label">MY WORK</span>
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          {hasRole('employee') && (
+            <>
+              <NavLink to="/dashboard">Dashboard</NavLink>
+              <NavLink to="/my-week">
+                Timesheet
+                <span className="nav-indicator" aria-hidden="true" />
+              </NavLink>
+            </>
+          )}
+          <span className="sidebar-link-disabled" aria-disabled="true">Leave</span>
+          <span className="sidebar-link-disabled" aria-disabled="true">Team calendar</span>
+          <span className="sidebar-link-disabled" aria-disabled="true">My reports</span>
+          <span className="sidebar-link-disabled" aria-disabled="true">Notifications</span>
+        </nav>
+        <div className="sidebar-bottom">
+          {hasRole('employee') && <NavLink to="/settings">Settings</NavLink>}
+          <div className="sidebar-user">
+            <span className="sidebar-avatar">
+              {user?.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase() ?? 'U'}
+            </span>
+            <span className="sidebar-user-details">
+              <strong>{user?.name}</strong>
+              <small>{user?.roles.join(', ')}</small>
+            </span>
+            <button className="sidebar-logout" onClick={logout} aria-label="Sign out" title="Sign out">
+              ↪
+            </button>
+          </div>
+        </div>
+      </aside>
       <main className="content">
         <Outlet />
       </main>
@@ -79,6 +93,7 @@ export default function App() {
                 </RequireAuth>
               }
             />
+            <Route path="/my-week" element={<MyWeekPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

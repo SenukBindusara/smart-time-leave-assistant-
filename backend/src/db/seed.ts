@@ -12,6 +12,9 @@ const db = drizzle(pool, { schema: s });
 async function main() {
   // Start clean (child tables first, because of foreign keys).
   // Each new feature adds its own tables to the TOP of this list.
+  await db.delete(s.timeEntries); // Feature 4
+  await db.delete(s.timesheets); // Feature 4
+  await db.delete(s.projects); // Feature 4
   await db.delete(s.passwordResetTokens); // Feature 2
   await db.delete(s.auditLogs);
   await db.delete(s.userRoles);
@@ -50,7 +53,12 @@ async function main() {
     await make(process.env.MY_GOOGLE_EMAIL.toLowerCase(), 'Me (Google)', ['employee', 'manager']);
   }
 
-  // FEATURE 4 adds projects here (it uses "pm")
+    // Feature 4: projects
+  await db.insert(s.projects).values([
+    { code: 'ATLAS', name: 'Atlas Web App', ownerId: pm.id },
+    { code: 'BOLT', name: 'Bolt Mobile', ownerId: pm.id },
+    { code: 'INT', name: 'Internal / Admin', ownerId: pm.id },
+  ]);
   // FEATURE 5 adds leave types, balances and holidays here
 
   console.log('Seed done. Log in with any @demo.com user, password: Password123!');

@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
+  const [googleReady, setGoogleReady] = useState(false);
 
   if (user) return <Navigate to="/dashboard" replace />;
   if (loading || signingIn) {
@@ -87,17 +88,27 @@ export default function LoginPage() {
           </div>
 
           {GOOGLE_CLIENT_ID && (
-            <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-              <div className="google-login">
+            <GoogleOAuthProvider
+              clientId={GOOGLE_CLIENT_ID}
+              locale="en"
+              onScriptLoadSuccess={() => setGoogleReady(true)}
+            >
+              <div className={`google-login${googleReady ? ' google-ready' : ''}`}>
                 <GoogleLogin
                   onSuccess={(res) => onGoogle(res.credential)}
                   onError={() => setError('Google sign-in failed, try again')}
                   width="360"
-                  theme="outline"
-                  shape="rectangular"
+                  theme="filled_black"
+                  shape="pill"
                   text="signin_with"
                   size="large"
+                  logo_alignment="left"
                 />
+                {googleReady && (
+                  <span className="google-brand-mark" aria-hidden="true">
+                    <span>G</span>
+                  </span>
+                )}
               </div>
             </GoogleOAuthProvider>
           )}
