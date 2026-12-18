@@ -12,6 +12,10 @@ const db = drizzle(pool, { schema: s });
 async function main() {
   // Start clean (child tables first, because of foreign keys).
   // Each new feature adds its own tables to the TOP of this list.
+  await db.delete(s.leaveRequests); // Feature 5
+  await db.delete(s.leaveBalances); // Feature 5
+  await db.delete(s.leaveTypes); // Feature 5
+  await db.delete(s.publicHolidays); // Feature 5
   await db.delete(s.timeEntries); // Feature 4
   await db.delete(s.timesheets); // Feature 4
   await db.delete(s.projects); // Feature 4
@@ -60,6 +64,43 @@ async function main() {
     { code: 'INT', name: 'Internal / Admin', ownerId: pm.id },
   ]);
   // FEATURE 5 adds leave types, balances and holidays here
+  // Feature 5: leave types, balances for this year and next, public holidays
+  const types = await db
+    .insert(s.leaveTypes)
+    .values([
+      {
+        code: 'annual', name: 'Annual leave', yearlyAllowance: 14,
+        allowNegative: false
+      },
+      {
+        code: 'sick', name: 'Sick leave', yearlyAllowance: 7, allowNegative:
+          true
+      },
+      {
+        code: 'unpaid', name: 'Unpaid leave', yearlyAllowance: 0,
+        tracksBalance: false
+      },
+    ])
+    .returning();
+  const allUsers = await db.select().from(s.users);
+  const thisYear = new Date().getFullYear();
+  for (const u of allUsers) {
+    for (const t of types.filter((t) => t.tracksBalance)) {
+      for (const year of [thisYear, thisYear + 1]) {
+        await db
+          .insert(s.leaveBalances)
+          .values({
+            userId: u.id, leaveTypeId: t.id, year, daysLeft:
+              t.yearlyAllowance
+          });
+      }
+    }
+  }
+await db.insert(s.publicHolidays).values([
+// Demo values. HR should enter the real holiday calendar.
+{ date: '2026-12-25', name: 'Christmas Day' },
+{ date: '2027-01-14', name: 'Demo holiday' },
+]);
 
   console.log('Seed done. Log in with any @demo.com user, password: Password123!');
   console.log('Employee used for tests:', employee.email, '| project manager:', pm.email);

@@ -8,6 +8,7 @@ import LoginPage from './pages/LoginPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import SettingsPage from './pages/SettingsPage';
 import MyWeekPage from './pages/MyWeekPage';
+import LeavePage from './pages/LeavePage';
 
 function Layout() {
   const { user, logout, hasRole } = useAuth();
@@ -29,7 +30,7 @@ function Layout() {
               </NavLink>
             </>
           )}
-          <span className="sidebar-link-disabled" aria-disabled="true">Leave</span>
+          {hasRole('employee') && <NavLink to="/leave">Leave</NavLink>}
           <span className="sidebar-link-disabled" aria-disabled="true">Team calendar</span>
           <span className="sidebar-link-disabled" aria-disabled="true">My reports</span>
           <span className="sidebar-link-disabled" aria-disabled="true">Notifications</span>
@@ -85,6 +86,14 @@ export default function App() {
             }
           >
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route
+              path="/leave"
+              element={
+                <RequireAuth role="employee">
+                  <LeavePage />
+                </RequireAuth>
+              }
+            />
             <Route
               path="/settings"
               element={

@@ -121,6 +121,69 @@ export const timeEntries = pgTable('time_entries', {
   leaveRequestId: uuid('leave_request_id'),
 });
 
+// ---------- Leave ----------
+export const leaveTypes = pgTable('leave_types', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: text('code').notNull().unique(), // annual, sick, unpaid
+  name: text('name').notNull(),
+  yearlyAllowance: numeric('yearly_allowance', {
+    precision: 5, scale: 1,
+    mode: 'number'
+  })
+    .notNull()
+    .default(0),
+  // Policy: if true, a request may go over the balance (with a warning)
+  allowNegative: boolean('allow_negative').notNull().default(false),
+  // Unpaid leave does not use a balance at all
+  tracksBalance: boolean('tracks_balance').notNull().default(true),
+});
+export const leaveBalances = pgTable(
+  'leave_balances',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    leaveTypeId: uuid('leave_type_id')
+      .notNull()
+      .references(() => leaveTypes.id),
+    year: integer('year').notNull(),
+    daysLeft: numeric('days_left', {
+      precision: 5, scale: 1, mode: 'number'
+    }).notNull(),
+  },
+  (t) => [unique().on(t.userId, t.leaveTypeId, t.year)],
+);
+
+export const leaveRequests = pgTable('leave_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id),
+  leaveTypeId: uuid('leave_type_id')
+    .notNull()
+    .references(() => leaveTypes.id),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  endDate: date('end_date', { mode: 'string' }).notNull(),
+  // full | am | pm (half days only for one-day requests)
+  partOfDay: text('part_of_day').notNull().default('full'),
+  days: numeric('days', {
+    precision: 5, scale: 1, mode: 'number'
+  }).notNull(),
+  // pending -> approved | rejected | cancelled
+  status: text('status').notNull().default('pending'),
+  originalText: text('original_text'),
+  approverId: uuid('approver_id').references(() => users.id),
+  decisionReason: text('decision_reason'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+export const publicHolidays = pgTable('public_holidays', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  date: date('date', { mode: 'string' }).notNull(),
+  name: text('name').notNull(),
+  location: text('location').notNull().default('LK'),
+});
+
 // ---------- History ----------
 
 export const auditLogs = pgTable('audit_logs', {
