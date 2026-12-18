@@ -43,6 +43,13 @@
       "when": 1797397288950,
       "tag": "0005_loud_killer_shrike",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797566914148,
+      "tag": "0006_omniscient_rick_jones",
+      "breakpoints": true
     }
   ]
 }

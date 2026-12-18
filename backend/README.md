@@ -31,6 +31,13 @@
 $ npm install
 ```
 
+## Database setup
+
+Apply schema updates with `npm run db:migrate`. To initialize leave types and
+balances for an existing database without resetting its users or other data,
+run `npm run db:seed:leave`. The full `npm run db:seed` command resets and
+repopulates the demo database.
+
 ## Compile and run the project
 
 ```bash
