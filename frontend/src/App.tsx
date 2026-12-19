@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth';
+import { api } from './api';
 import LoadingScreen from './components/LoadingScreen';
 import DashboardPage from './pages/DashboardPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
@@ -9,6 +10,45 @@ import ResetPasswordPage from './pages/ResetPasswordPage';
 import SettingsPage from './pages/SettingsPage';
 import MyWeekPage from './pages/MyWeekPage';
 import LeavePage from './pages/LeavePage';
+import ApprovalsPage from './pages/ApporovalPage';
+
+function ManagerNavigation() {
+  const [approvalCount, setApprovalCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api<{ timesheets: unknown[]; leave: unknown[] }>('/approvals')
+      .then(({ timesheets, leave }) => {
+        if (active) setApprovalCount(timesheets.length + leave.length);
+      })
+      .catch((error: Error) => {
+        if (active) console.error('Could not load the pending approval count.', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <>
+      <span className="sidebar-section-label">MANAGE</span>
+      <nav className="sidebar-nav" aria-label="Manager navigation">
+        <span className="sidebar-link-disabled" aria-disabled="true">Team dashboard</span>
+        <NavLink to="/approvals">
+          Approvals
+          {approvalCount !== null && approvalCount > 0 && (
+            <span className="sidebar-count" aria-label={`${approvalCount} pending approvals`}>
+              {approvalCount}
+            </span>
+          )}
+        </NavLink>
+        <span className="sidebar-link-disabled" aria-disabled="true">Team capacity</span>
+        <span className="sidebar-link-disabled" aria-disabled="true">Team calendar</span>
+        <span className="sidebar-link-disabled" aria-disabled="true">Delegation</span>
+      </nav>
+    </>
+  );
+}
 
 function Layout() {
   const { user, logout, hasRole } = useAuth();
@@ -19,22 +59,27 @@ function Layout() {
           <img src="/surge-logo.png" alt="Surge" />
           <span>TIME &amp; LEAVE</span>
         </NavLink>
-        <span className="sidebar-section-label">MY WORK</span>
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          {hasRole('employee') && (
-            <>
+        {hasRole('manager') && <ManagerNavigation />}
+        {hasRole('employee') && (
+          <>
+            <span className="sidebar-section-label">MY WORK</span>
+            <nav className="sidebar-nav" aria-label="My work navigation">
               <NavLink to="/dashboard">Dashboard</NavLink>
               <NavLink to="/my-week">
                 Timesheet
                 <span className="nav-indicator" aria-hidden="true" />
               </NavLink>
-            </>
-          )}
-          {hasRole('employee') && <NavLink to="/leave">Leave</NavLink>}
+              <NavLink to="/leave">Leave</NavLink>
+            </nav>
+          </>
+        )}
+        {!hasRole('manager') && (
+          <nav className="sidebar-nav" aria-label="Other navigation">
           <span className="sidebar-link-disabled" aria-disabled="true">Team calendar</span>
           <span className="sidebar-link-disabled" aria-disabled="true">My reports</span>
           <span className="sidebar-link-disabled" aria-disabled="true">Notifications</span>
-        </nav>
+          </nav>
+        )}
         <div className="sidebar-bottom">
           {hasRole('employee') && <NavLink to="/settings">Settings</NavLink>}
           <div className="sidebar-user">
@@ -99,6 +144,14 @@ export default function App() {
               element={
                 <RequireAuth role="employee">
                   <SettingsPage />
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/approvals"
+              element={
+                <RequireAuth role="manager">
+                  <ApprovalsPage />
                 </RequireAuth>
               }
             />

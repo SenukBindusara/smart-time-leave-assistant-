@@ -35,24 +35,43 @@ interface PublicHoliday {
   name: string;
 }
 
+interface WorkSchedule {
+  workingDays: number[] | null;
+}
+
 interface LeavePageData {
   types: LeaveType[];
   balances: Balance[];
   requests: LeaveRequest[];
   holidays: PublicHoliday[];
+  workingDays: number[];
 }
 
-const EMPTY_DATA: LeavePageData = { types: [], balances: [], requests: [], holidays: [] };
+const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
+const EMPTY_DATA: LeavePageData = {
+  types: [],
+  balances: [],
+  requests: [],
+  holidays: [],
+  workingDays: DEFAULT_WORKING_DAYS,
+};
 const CURRENT_YEAR = new Date().getFullYear();
 
 async function fetchLeavePageData(): Promise<LeavePageData> {
-  const [types, balances, requests, holidays] = await Promise.all([
+  const [types, balances, requests, holidays, schedule] = await Promise.all([
     api<LeaveType[]>('/leave-types'),
     api<Balance[]>('/leave-balances/me'),
     api<LeaveRequest[]>('/leave-requests/mine'),
     api<PublicHoliday[]>('/public-holidays'),
+    api<WorkSchedule>('/me'),
   ]);
-  return { types, balances, requests, holidays };
+  return {
+    types,
+    balances,
+    requests,
+    holidays,
+    workingDays: schedule.workingDays ?? DEFAULT_WORKING_DAYS,
+  };
 }
 
 function formatDays(days: number) {
@@ -67,6 +86,43 @@ function formatDateRange(startDate: string, endDate: string) {
 function nextFriday(date: string) {
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
   return addDays(date, ((5 - weekday + 7) % 7) || 7);
+}
+
+function isWorkingDate(date: string, workingDays: number[], holidays: Set<string>) {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+  return workingDays.includes(weekday) && !holidays.has(date);
+}
+
+function eligibleWorkingDates(
+  startDate: string,
+  endDate: string,
+  workingDays: number[],
+  holidays: Set<string>,
+) {
+  const dates: string[] = [];
+  if (!startDate || !endDate || endDate < startDate) return dates;
+  for (let date = startDate; date <= endDate; date = addDays(date, 1)) {
+    if (isWorkingDate(date, workingDays, holidays)) dates.push(date);
+  }
+  return dates;
+}
+
+function nextWorkingDate(startDate: string, workingDays: number[], holidays: Set<string>) {
+  let date = startDate;
+  for (let day = 0; day < 366; day += 1) {
+    if (isWorkingDate(date, workingDays, holidays)) return date;
+    date = addDays(date, 1);
+  }
+  return null;
+}
+
+function nextAvailableFriday(startDate: string, workingDays: number[], holidays: Set<string>) {
+  let date = nextFriday(startDate);
+  for (let week = 0; week < 53; week += 1) {
+    if (isWorkingDate(date, workingDays, holidays)) return date;
+    date = addDays(date, 7);
+  }
+  return null;
 }
 
 export default function LeavePage() {
@@ -108,6 +164,15 @@ export default function LeavePage() {
     (balance) => balance.leaveTypeId === leaveTypeId && balance.year === requestedYear,
   );
   const currentBalances = data.balances.filter((balance) => balance.year === CURRENT_YEAR);
+  const requestedEndDate = partOfDay === 'full' ? endDate : startDate;
+  const holidayDates = new Set(data.holidays.map((holiday) => holiday.date));
+  const eligibleDates = eligibleWorkingDates(
+    startDate,
+    requestedEndDate,
+    data.workingDays,
+    holidayDates,
+  );
+  const noWorkingDays = !loading && eligibleDates.length === 0;
   const upcomingHolidays = data.holidays
     .filter((holiday) => holiday.date >= today())
     .slice(0, 3);
@@ -121,8 +186,12 @@ export default function LeavePage() {
     const date = kind === 'sick-today'
       ? now
       : kind === 'half-tomorrow'
-        ? addDays(now, 1)
-        : nextFriday(now);
+        ? nextWorkingDate(addDays(now, 1), data.workingDays, holidayDates)
+        : nextAvailableFriday(now, data.workingDays, holidayDates);
+    if (!date) {
+      setError('No eligible working dates were found in the next year.');
+      return;
+    }
     setStartDate(date);
     setEndDate(date);
     setPartOfDay(kind === 'half-tomorrow' ? 'am' : 'full');
@@ -146,8 +215,12 @@ export default function LeavePage() {
       setError('The end date must be on or after the start date.');
       return;
     }
-    if (startDate.slice(0, 4) !== endDate.slice(0, 4)) {
+    if (startDate.slice(0, 4) !== requestedEndDate.slice(0, 4)) {
       setError('Split leave that crosses into a new year into two requests.');
+      return;
+    }
+    if (eligibleDates.length === 0) {
+      setError('There are no working days in this range. Choose a scheduled workday that is not a public holiday.');
       return;
     }
     setReviewing(true);
@@ -161,7 +234,7 @@ export default function LeavePage() {
       const result = await api.post<{ warnings: string[] }>('/leave-requests', {
         leaveTypeId,
         startDate,
-        endDate: partOfDay === 'full' ? endDate : startDate,
+        endDate: requestedEndDate,
         partOfDay,
         originalText: reason.trim() || undefined,
       });
@@ -227,10 +300,10 @@ export default function LeavePage() {
               <>
                 <div className="leave-quick-options" aria-label="Quick date options">
                   {data.types.some((type) => type.code === 'sick') && (
-                    <button type="button" onClick={() => chooseQuickDate('sick-today')}>Sick today</button>
+                    <button type="button" disabled={loading} onClick={() => chooseQuickDate('sick-today')}>Sick today</button>
                   )}
-                  <button type="button" onClick={() => chooseQuickDate('half-tomorrow')}>Half day tomorrow</button>
-                  <button type="button" onClick={() => chooseQuickDate('friday')}>Off next Friday</button>
+                  <button type="button" disabled={loading} onClick={() => chooseQuickDate('half-tomorrow')}>Half day next workday</button>
+                  <button type="button" disabled={loading} onClick={() => chooseQuickDate('friday')}>Off next available Friday</button>
                 </div>
 
                 <form className="leave-form" onSubmit={reviewRequest}>
@@ -288,8 +361,13 @@ export default function LeavePage() {
                       placeholder="Add context for your request"
                     />
                   </label>
+                  {noWorkingDays && (
+                    <p className="leave-range-warning" role="status">
+                      This date range has no scheduled working days outside public holidays. Choose another date.
+                    </p>
+                  )}
                   <div className="leave-form-actions">
-                    <button className="leave-primary-button" type="submit" disabled={loading || busy}>
+                    <button className="leave-primary-button" type="submit" disabled={loading || busy || noWorkingDays}>
                       Review request
                     </button>
                   </div>
@@ -313,11 +391,11 @@ export default function LeavePage() {
                   </div>
                   <div className="leave-review-item">
                     <span>DATES</span>
-                    <strong>{formatDateRange(startDate, partOfDay === 'full' ? endDate : startDate)}</strong>
+                    <strong>{formatDateRange(startDate, requestedEndDate)}</strong>
                   </div>
                   <div className="leave-review-item">
-                    <span>PART OF DAY</span>
-                    <strong>{partOfDay === 'full' ? 'Full day(s)' : partOfDay === 'am' ? 'Morning' : 'Afternoon'}</strong>
+                    <span>WORKING DAYS</span>
+                    <strong>{eligibleDates.length}</strong>
                   </div>
                   <div className="leave-review-item leave-review-balance">
                     <span>AVAILABLE BALANCE</span>
@@ -330,6 +408,14 @@ export default function LeavePage() {
                     </strong>
                   </div>
                 </div>
+                <p className="leave-review-period">
+                  {partOfDay === 'full' ? 'Full day(s)' : partOfDay === 'am' ? 'Morning only' : 'Afternoon only'}
+                </p>
+                {noWorkingDays && (
+                  <p className="leave-range-warning" role="alert">
+                    This date range has no scheduled working days outside public holidays. Change the dates to continue.
+                  </p>
+                )}
                 {reason.trim() && <p className="leave-review-note"><strong>Note:</strong> {reason.trim()}</p>}
                 <div className="leave-review-actions">
                   <button type="button" className="leave-secondary-button" onClick={() => setReviewing(false)}>
@@ -339,7 +425,7 @@ export default function LeavePage() {
                     type="button"
                     className="leave-primary-button"
                     onClick={() => void confirmRequest()}
-                    disabled={busy}
+                    disabled={busy || noWorkingDays}
                   >
                     {busy ? 'Sending…' : 'Confirm & send request'}
                   </button>
