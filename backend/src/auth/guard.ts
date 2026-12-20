@@ -2,11 +2,15 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { DB, type Database } from '../db/db.module.js';
+import { users } from '../db/schema.js';
 import type { Role } from '../db/schema.js';
 import { AuthUser, IS_PUBLIC, ROLES_KEY } from './decorators.js';
 
@@ -16,6 +20,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
+    @Inject(DB) private readonly db: Database,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -30,19 +35,29 @@ export class JwtAuthGuard implements CanActivate {
     const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
     if (!token) throw new UnauthorizedException('Please sign in');
 
+    let payload: { sub: string; email: string; name: string; roles: Role[] };
     try {
-      const payload = await this.jwt.verifyAsync(token);
-      const user: AuthUser = {
-        id: payload.sub,
-        email: payload.email,
-        name: payload.name,
-        roles: payload.roles,
-      };
-      req.user = user; // now @CurrentUser() can read it
-      return true;
+      payload = await this.jwt.verifyAsync(token);
     } catch {
       throw new UnauthorizedException('Your session has expired, sign in again');
     }
+
+    const [existingUser] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, payload.sub));
+    if (!existingUser) {
+      throw new UnauthorizedException('Your account is no longer available. Sign in again.');
+    }
+
+    const user: AuthUser = {
+      id: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      roles: payload.roles,
+    };
+    req.user = user; // now @CurrentUser() can read it
+    return true;
   }
 }
 

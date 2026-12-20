@@ -38,6 +38,19 @@ balances for an existing database without resetting its users or other data,
 run `npm run db:seed:leave`. The full `npm run db:seed` command resets and
 repopulates the demo database.
 
+To preview the leave page with browser-only sample data, open
+`/leave?demo=1`. Demo requests and cancellations stay in the page state and are
+not sent to the API.
+
+For database-backed sample requests, run
+`npm run db:seed:leave-demo -- employee@demo.com` with the email of an existing
+employee account. This adds four identifiable demo requests without replacing
+balances or removing existing records. Remove only those requests with
+`npm run db:clear:leave-demo -- employee@demo.com`. These commands require
+`DATABASE_URL`, and annual/sick leave types and current-year balances must
+already exist. Do not use the full `db:seed` command on a database with data to
+preserve; it resets the database.
+
 ## Compile and run the project
 
 ```bash

@@ -24,6 +24,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
     "db:seed:leave": "tsx src/db/seed-leave.ts",
+    "db:seed:leave-demo": "tsx src/db/seed-leave-demo.ts",
+    "db:clear:leave-demo": "tsx src/db/seed-leave-demo.ts --cleanup",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
