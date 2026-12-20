@@ -125,21 +125,181 @@ function nextAvailableFriday(startDate: string, workingDays: number[], holidays:
   return null;
 }
 
+function makeDemoLeaveData(): LeavePageData {
+  const year = Number(today().slice(0, 4));
+  const workingDays = DEFAULT_WORKING_DAYS;
+  const holidays: PublicHoliday[] = [
+    { date: `${year}-12-25`, name: 'Christmas Day' },
+    { date: `${year + 1}-01-14`, name: 'Demo holiday' },
+    { date: `${year + 1}-02-01`, name: 'Company recharge day' },
+  ];
+  const holidayDates = new Set(holidays.map((holiday) => holiday.date));
+  const pendingDate = nextWorkingDate(addDays(today(), 1), workingDays, holidayDates) ?? today();
+  const previousDate = addDays(today(), -7);
+  const olderDate = addDays(today(), -18);
+  const oldestDate = addDays(today(), -35);
+  const types: LeaveType[] = [
+    { id: 'demo-annual', code: 'annual', name: 'Annual leave', yearlyAllowance: 14, allowNegative: false, tracksBalance: true },
+    { id: 'demo-sick', code: 'sick', name: 'Sick leave', yearlyAllowance: 7, allowNegative: true, tracksBalance: true },
+    { id: 'demo-unpaid', code: 'unpaid', name: 'Unpaid leave', yearlyAllowance: 0, allowNegative: false, tracksBalance: false },
+  ];
+  return {
+    types,
+    balances: [
+      { leaveTypeId: 'demo-annual', code: 'annual', name: 'Annual leave', year, daysLeft: 8.5 },
+      { leaveTypeId: 'demo-sick', code: 'sick', name: 'Sick leave', year, daysLeft: 6 },
+    ],
+    requests: [
+      {
+        id: 'demo-request-pending',
+        typeName: 'Annual leave',
+        startDate: pendingDate,
+        endDate: pendingDate,
+        partOfDay: 'am',
+        days: 0.5,
+        status: 'pending',
+        decisionReason: null,
+      },
+      {
+        id: 'demo-request-approved',
+        typeName: 'Annual leave',
+        startDate: previousDate,
+        endDate: previousDate,
+        partOfDay: 'full',
+        days: 1,
+        status: 'approved',
+        decisionReason: null,
+      },
+      {
+        id: 'demo-request-sick',
+        typeName: 'Sick leave',
+        startDate: olderDate,
+        endDate: olderDate,
+        partOfDay: 'full',
+        days: 1,
+        status: 'approved',
+        decisionReason: null,
+      },
+      {
+        id: 'demo-request-rejected',
+        typeName: 'Annual leave',
+        startDate: oldestDate,
+        endDate: addDays(oldestDate, 1),
+        partOfDay: 'full',
+        days: 2,
+        status: 'rejected',
+        decisionReason: 'Please coordinate with the team before booking these dates.',
+      },
+    ],
+    holidays,
+    workingDays,
+  };
+}
+
+interface ParsedLeaveRequest {
+  startDate: string;
+  endDate: string;
+  partOfDay: 'full' | 'am' | 'pm';
+  leaveTypeCode?: string;
+}
+
+function parseLeaveRequest(
+  text: string,
+  currentDate: string,
+  workingDays: number[],
+  holidays: Set<string>,
+): ParsedLeaveRequest | null {
+  const normalized = text.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const partOfDay: ParsedLeaveRequest['partOfDay'] = /\b(afternoon|pm)\b/.test(normalized)
+    ? 'pm'
+    : /\b(half|morning|am)\b/.test(normalized)
+      ? 'am'
+      : 'full';
+  const leaveTypeCode = /\bsick\b/.test(normalized)
+    ? 'sick'
+    : /\b(annual|vacation|pto)\b/.test(normalized)
+      ? 'annual'
+      : undefined;
+
+  if (/\bsick\s+today\b/.test(normalized)) {
+    return { startDate: currentDate, endDate: currentDate, partOfDay: 'full', leaveTypeCode: 'sick' };
+  }
+  if (/\bhalf\s+day\s+tomorrow\b/.test(normalized)) {
+    const date = nextWorkingDate(addDays(currentDate, 1), workingDays, holidays);
+    return date ? { startDate: date, endDate: date, partOfDay: 'am', leaveTypeCode } : null;
+  }
+  if (/\bnext\s+friday\b/.test(normalized)) {
+    const date = nextAvailableFriday(currentDate, workingDays, holidays);
+    return date ? { startDate: date, endDate: date, partOfDay, leaveTypeCode } : null;
+  }
+  if (/\btomorrow\b/.test(normalized)) {
+    const date = nextWorkingDate(addDays(currentDate, 1), workingDays, holidays);
+    return date ? { startDate: date, endDate: date, partOfDay, leaveTypeCode } : null;
+  }
+
+  const isoRange = normalized.match(/\b(\d{4}-\d{2}-\d{2})(?:\s+(?:to|through|-)\s+(\d{4}-\d{2}-\d{2}))?\b/);
+  if (isoRange) {
+    return {
+      startDate: isoRange[1],
+      endDate: isoRange[2] ?? isoRange[1],
+      partOfDay,
+      leaveTypeCode,
+    };
+  }
+
+  const monthNames = [
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december',
+  ];
+  const range = normalized.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:to|through|-)\s*(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)(?:\s+(\d{4}))?\b/);
+  const single = normalized.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)(?:\s+(\d{4}))?\b/);
+  const monthText = range?.[3] ?? single?.[2];
+  if (!monthText) return null;
+  const month = monthNames.findIndex((name) => name.startsWith(monthText));
+  if (month < 0) return null;
+  const firstDay = Number(range?.[1] ?? single?.[1]);
+  const lastDay = Number(range?.[2] ?? firstDay);
+  const yearText = range?.[4] ?? single?.[3];
+  let year = yearText ? Number(yearText) : Number(currentDate.slice(0, 4));
+  const start = new Date(Date.UTC(year, month, firstDay));
+  const end = new Date(Date.UTC(year, month, lastDay));
+  if (
+    start.getUTCMonth() !== month || start.getUTCDate() !== firstDay ||
+    end.getUTCMonth() !== month || end.getUTCDate() !== lastDay || lastDay < firstDay
+  ) return null;
+  let startDate = start.toISOString().slice(0, 10);
+  let endDate = end.toISOString().slice(0, 10);
+  if (!yearText && endDate < currentDate) {
+    year += 1;
+    startDate = new Date(Date.UTC(year, month, firstDay)).toISOString().slice(0, 10);
+    endDate = new Date(Date.UTC(year, month, lastDay)).toISOString().slice(0, 10);
+  }
+  return { startDate, endDate, partOfDay, leaveTypeCode };
+}
+
 export default function LeavePage() {
-  const [data, setData] = useState<LeavePageData>(EMPTY_DATA);
-  const [loading, setLoading] = useState(true);
+  const demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
+  const [data, setData] = useState<LeavePageData>(() =>
+    demoMode ? makeDemoLeaveData() : EMPTY_DATA,
+  );
+  const [loading, setLoading] = useState(!demoMode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [leaveTypeId, setLeaveTypeId] = useState('');
+  const [leaveTypeId, setLeaveTypeId] = useState(demoMode ? 'demo-annual' : '');
   const [startDate, setStartDate] = useState(today());
   const [endDate, setEndDate] = useState(today());
   const [partOfDay, setPartOfDay] = useState<'full' | 'am' | 'pm'>('full');
   const [reason, setReason] = useState('');
+  const [requestText, setRequestText] = useState('');
+  const [showDetails, setShowDetails] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [showPolicy, setShowPolicy] = useState(false);
 
   useEffect(() => {
+    if (demoMode) return;
     let active = true;
     fetchLeavePageData()
       .then((loaded) => {
@@ -156,7 +316,7 @@ export default function LeavePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [demoMode]);
 
   const selectedType = data.types.find((type) => type.id === leaveTypeId);
   const requestedYear = Number(startDate.slice(0, 4));
@@ -195,12 +355,66 @@ export default function LeavePage() {
     setStartDate(date);
     setEndDate(date);
     setPartOfDay(kind === 'half-tomorrow' ? 'am' : 'full');
+    setRequestText(
+      kind === 'sick-today'
+        ? 'Sick today'
+        : kind === 'half-tomorrow'
+          ? 'Half day tomorrow'
+          : 'Off next Friday',
+    );
     if (kind === 'sick-today') {
       const sickType = data.types.find((type) => type.code === 'sick');
       if (sickType) setLeaveTypeId(sickType.id);
     }
     setReviewing(false);
     setError('');
+  }
+
+  function checkPrompt(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    const parsed = parseLeaveRequest(requestText, today(), data.workingDays, holidayDates);
+    if (!parsed) {
+      setError('I couldn’t identify those dates. Try “sick today”, “half day tomorrow”, “off next Friday”, or a date range such as “6th to 8th January”.');
+      return;
+    }
+
+    const requestedYearEnd = parsed.partOfDay === 'full' ? parsed.endDate : parsed.startDate;
+    if (parsed.endDate < parsed.startDate) {
+      setError('The end date must be on or after the start date.');
+      return;
+    }
+    if (parsed.startDate.slice(0, 4) !== requestedYearEnd.slice(0, 4)) {
+      setError('Split leave that crosses into a new year into two requests.');
+      return;
+    }
+    const dates = eligibleWorkingDates(
+      parsed.startDate,
+      requestedYearEnd,
+      data.workingDays,
+      holidayDates,
+    );
+    if (dates.length === 0) {
+      setError('There are no working days in this range. Try a scheduled workday that is not a public holiday.');
+      return;
+    }
+    if (parsed.leaveTypeCode) {
+      const type = data.types.find((item) =>
+        item.code === parsed.leaveTypeCode ||
+        (parsed.leaveTypeCode === 'annual' && item.name.toLowerCase().includes('annual')),
+      );
+      if (!type) {
+        setError(`Your account doesn’t have a ${parsed.leaveTypeCode} leave type. Choose another request.`);
+        return;
+      }
+      setLeaveTypeId(type.id);
+    }
+    setStartDate(parsed.startDate);
+    setEndDate(parsed.endDate);
+    setPartOfDay(parsed.partOfDay);
+    setReviewing(true);
+    setShowDetails(false);
   }
 
   function reviewRequest(event: FormEvent) {
@@ -231,15 +445,42 @@ export default function LeavePage() {
     setMessage('');
     setBusy(true);
     try {
+      if (demoMode) {
+        const newRequest: LeaveRequest = {
+          id: `demo-request-${Date.now()}`,
+          typeName: selectedType?.name ?? 'Leave',
+          startDate,
+          endDate: requestedEndDate,
+          partOfDay,
+          days: partOfDay === 'full' ? eligibleDates.length : 0.5,
+          status: 'pending',
+          decisionReason: null,
+        };
+        setData((current) => ({
+          ...current,
+          requests: [newRequest, ...current.requests],
+          balances: current.balances.map((balance) =>
+            balance.leaveTypeId === leaveTypeId && balance.year === requestedYear
+              ? { ...balance, daysLeft: Math.max(0, balance.daysLeft - newRequest.days) }
+              : balance,
+          ),
+        }));
+        setMessage('Demo request added locally. No data was sent to the server.');
+        setReason('');
+        setRequestText('');
+        setReviewing(false);
+        return;
+      }
       const result = await api.post<{ warnings: string[] }>('/leave-requests', {
         leaveTypeId,
         startDate,
         endDate: requestedEndDate,
         partOfDay,
-        originalText: reason.trim() || undefined,
+        originalText: [requestText.trim(), reason.trim()].filter(Boolean).join('\n') || undefined,
       });
       setMessage(['Request sent to your manager.', ...result.warnings].join('\n'));
       setReason('');
+      setRequestText('');
       setReviewing(false);
       try {
         await reload();
@@ -257,6 +498,15 @@ export default function LeavePage() {
     setError('');
     setBusy(true);
     try {
+      if (demoMode) {
+        setData((current) => ({
+          ...current,
+          requests: current.requests.map((request) =>
+            request.id === id ? { ...request, status: 'cancelled' } : request,
+          ),
+        }));
+        return;
+      }
       await api.post(`/leave-requests/${id}/cancel`);
       await reload();
     } catch (cause) {
@@ -271,7 +521,7 @@ export default function LeavePage() {
       <header className="leave-heading">
         <div>
           <h1>Leave</h1>
-          <p>Request time off and review your leave balance before you send it.</p>
+          <p>Choose your dates and leave type. Review the details before anything is sent.</p>
         </div>
         <button
           className="leave-policy-toggle"
@@ -283,6 +533,11 @@ export default function LeavePage() {
         </button>
       </header>
 
+      {demoMode && (
+        <p className="leave-demo-banner" role="status">
+          Demo preview: sample balances and requests are shown. Changes stay in this browser session.
+        </p>
+      )}
       {error && <p className="leave-alert leave-alert-error" role="alert">{error}</p>}
       {message && <p className="leave-alert leave-alert-success" role="status">{message}</p>}
 
@@ -292,95 +547,127 @@ export default function LeavePage() {
             <header className="leave-card-heading">
               <div>
                 <h2>Request leave</h2>
-                <p>Choose your dates and type. You can review the details before anything is sent.</p>
+                <p>Tell your manager why you need time off, then choose the dates and leave type.</p>
               </div>
             </header>
 
             {!reviewing ? (
               <>
+                <form className="leave-prompt-form" onSubmit={checkPrompt}>
+                  <span aria-hidden="true">✦</span>
+                  <input
+                    value={requestText}
+                    onChange={(event) => setRequestText(event.target.value)}
+                    placeholder="e.g. Off next Friday afternoon, or annual leave 6th to 8th January"
+                    aria-label="Describe the leave you need"
+                    maxLength={1000}
+                  />
+                  <button className="leave-check-button" type="submit" disabled={loading || busy}>
+                    Check
+                  </button>
+                </form>
+
                 <div className="leave-quick-options" aria-label="Quick date options">
                   {data.types.some((type) => type.code === 'sick') && (
                     <button type="button" disabled={loading} onClick={() => chooseQuickDate('sick-today')}>Sick today</button>
                   )}
-                  <button type="button" disabled={loading} onClick={() => chooseQuickDate('half-tomorrow')}>Half day next workday</button>
-                  <button type="button" disabled={loading} onClick={() => chooseQuickDate('friday')}>Off next available Friday</button>
+                  <button type="button" disabled={loading} onClick={() => chooseQuickDate('half-tomorrow')}>Half day tomorrow</button>
+                  <button type="button" disabled={loading} onClick={() => chooseQuickDate('friday')}>Off next Friday</button>
                 </div>
 
-                <form className="leave-form" onSubmit={reviewRequest}>
-                  <label>
-                    Leave type
-                    <select
-                      value={leaveTypeId}
-                      onChange={(event) => setLeaveTypeId(event.target.value)}
-                      required
-                      disabled={loading}
-                    >
-                      {data.types.map((type) => (
-                        <option key={type.id} value={type.id}>{type.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Part of day
-                    <select
-                      value={partOfDay}
-                      onChange={(event) => setPartOfDay(event.target.value as 'full' | 'am' | 'pm')}
-                    >
-                      <option value="full">Full day(s)</option>
-                      <option value="am">Morning only</option>
-                      <option value="pm">Afternoon only</option>
-                    </select>
-                  </label>
-                  <label>
-                    From
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={(event) => setStartDate(event.target.value)}
-                      required
-                    />
-                  </label>
-                  {partOfDay === 'full' && (
+                <button
+                  className="leave-details-toggle"
+                  type="button"
+                  aria-expanded={showDetails}
+                  onClick={() => setShowDetails((visible) => !visible)}
+                >
+                  {showDetails ? 'Hide date and type details' : 'Edit dates and leave type'}
+                </button>
+
+                {showDetails && (
+                  <form className="leave-form" onSubmit={reviewRequest}>
                     <label>
-                      To
+                      Leave type
+                      <select
+                        value={leaveTypeId}
+                        onChange={(event) => setLeaveTypeId(event.target.value)}
+                        required
+                        disabled={loading}
+                      >
+                        {data.types.map((type) => (
+                          <option key={type.id} value={type.id}>{type.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Part of day
+                      <select
+                        value={partOfDay}
+                        onChange={(event) => setPartOfDay(event.target.value as 'full' | 'am' | 'pm')}
+                      >
+                        <option value="full">Full day(s)</option>
+                        <option value="am">Morning only</option>
+                        <option value="pm">Afternoon only</option>
+                      </select>
+                    </label>
+                    <label>
+                      From
                       <input
                         type="date"
-                        value={endDate}
-                        min={startDate}
-                        onChange={(event) => setEndDate(event.target.value)}
+                        value={startDate}
+                        onChange={(event) => setStartDate(event.target.value)}
                         required
                       />
                     </label>
-                  )}
-                  <label className="leave-note-field">
-                    Note for your manager <span>(optional)</span>
-                    <input
-                      value={reason}
-                      maxLength={1000}
-                      onChange={(event) => setReason(event.target.value)}
-                      placeholder="Add context for your request"
-                    />
-                  </label>
-                  {noWorkingDays && (
-                    <p className="leave-range-warning" role="status">
-                      This date range has no scheduled working days outside public holidays. Choose another date.
-                    </p>
-                  )}
-                  <div className="leave-form-actions">
-                    <button className="leave-primary-button" type="submit" disabled={loading || busy || noWorkingDays}>
-                      Review request
-                    </button>
-                  </div>
-                </form>
+                    {partOfDay === 'full' && (
+                      <label>
+                        To
+                        <input
+                          type="date"
+                          value={endDate}
+                          min={startDate}
+                          onChange={(event) => setEndDate(event.target.value)}
+                          required
+                        />
+                      </label>
+                    )}
+                    <label className="leave-note-field">
+                      Additional note for your manager <span>(optional)</span>
+                      <input
+                        value={reason}
+                        maxLength={1000}
+                        onChange={(event) => setReason(event.target.value)}
+                        placeholder="Add extra context"
+                      />
+                    </label>
+                    {noWorkingDays && (
+                      <p className="leave-range-warning" role="status">
+                        This date range has no scheduled working days outside public holidays. Choose another date.
+                      </p>
+                    )}
+                    <div className="leave-form-actions">
+                      <button className="leave-primary-button" type="submit" disabled={loading || busy || noWorkingDays}>
+                        Review details
+                      </button>
+                    </div>
+                  </form>
+                )}
               </>
             ) : (
               <section className="leave-review" aria-label="Request summary">
                 <header className="leave-review-heading">
                   <div>
-                    <h3>Here’s what you selected</h3>
+                    <h3>Here’s what I understood</h3>
                     <p>Check these details before sending your request.</p>
                   </div>
-                  <button type="button" className="leave-text-button" onClick={() => setReviewing(false)}>
+                  <button
+                    type="button"
+                    className="leave-text-button"
+                    onClick={() => {
+                      setReviewing(false);
+                      setShowDetails(true);
+                    }}
+                  >
                     Edit details
                   </button>
                 </header>
@@ -416,6 +703,7 @@ export default function LeavePage() {
                     This date range has no scheduled working days outside public holidays. Change the dates to continue.
                   </p>
                 )}
+                {requestText.trim() && <p className="leave-review-note"><strong>Your request:</strong> {requestText.trim()}</p>}
                 {reason.trim() && <p className="leave-review-note"><strong>Note:</strong> {reason.trim()}</p>}
                 <div className="leave-review-actions">
                   <button type="button" className="leave-secondary-button" onClick={() => setReviewing(false)}>
